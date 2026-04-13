@@ -26,39 +26,39 @@ class SearchTranslationRequest extends FormRequest
     {
         return [
             'locale' => ['nullable', 'string', Rule::in(Translation::supportedLocales())],
-            'key'      => 'nullable|string|max:255',
-            'content'  => 'nullable|string',
-            'tags'     => 'nullable|array',
-            'tags.*'   => 'string',
+            'key' => 'nullable|string|max:255',
+            'content' => 'nullable|string',
+            'tags' => 'nullable|array',
+            'tags.*' => 'string',
             'per_page' => 'nullable|integer|min:1|max:100',
-            'page'     => 'nullable|integer|min:1',
+            'page' => 'nullable|integer|min:1',
         ];
     }
 
     public function messages(): array
     {
         return [
-            'locale.in'             => 'The selected locale is not supported. Supported locales are: :values.',
-            'key.max'               => 'The key may not be longer than 255 characters.',
-            'tags.array'            => 'Tags must be provided as an array.',
-            'tags.*.string'         => 'Each tag must be a string.',
-            'per_page.integer'      => 'Per page must be an integer.',
-            'per_page.min'          => 'Per page must be at least 1.',
-            'per_page.max'          => 'Per page may not exceed 100.',
-            'page.integer'          => 'Page must be an integer.',
-            'page.min'              => 'Page must be at least 1.',
+            'locale.in' => 'The selected locale is not supported. Supported locales are: :values.',
+            'key.max' => 'The key may not be longer than 255 characters.',
+            'tags.array' => 'Tags must be provided as an array.',
+            'tags.*.string' => 'Each tag must be a string.',
+            'per_page.integer' => 'Per page must be an integer.',
+            'per_page.min' => 'Per page must be at least 1.',
+            'per_page.max' => 'Per page may not exceed 100.',
+            'page.integer' => 'Page must be an integer.',
+            'page.min' => 'Page must be at least 1.',
         ];
     }
 
     public function attributes(): array
     {
         return [
-            'locale'   => 'locale',
-            'key'      => 'translation key',
-            'content'  => 'translation content',
-            'tags'     => 'tags',
+            'locale' => 'locale',
+            'key' => 'translation key',
+            'content' => 'translation content',
+            'tags' => 'tags',
             'per_page' => 'per page',
-            'page'     => 'page',
+            'page' => 'page',
         ];
     }
 
@@ -67,26 +67,24 @@ class SearchTranslationRequest extends FormRequest
         // Trim and lowercase locale
         if ($this->has('locale')) {
             $this->merge([
-                'locale' => strtolower(trim($this->locale ?? '')),
+                'locale' => strtolower(trim((string) $this->input('locale', ''))),
             ]);
         }
 
-        // Trim key if provided
         if ($this->has('key')) {
             $this->merge([
-                'key' => trim($this->key ?? ''),
+                'key' => trim((string) $this->input('key', '')),
             ]);
         }
 
-        // Ensure tags is always an array even if null or string
-        if ($this->has('tags') && !is_array($this->tags)) {
+        if ($this->has('tags') && ! is_array($this->input('tags'))) {
+            $raw = $this->input('tags');
             $this->merge([
-                'tags' => is_string($this->tags) ? array_filter(explode(',', $this->tags)) : [],
+                'tags' => is_string($raw) ? array_filter(explode(',', $raw)) : [],
             ]);
         }
 
-        // Set default per_page
-        if (!$this->has('per_page')) {
+        if (! $this->has('per_page')) {
             $this->merge(['per_page' => 15]);
         }
     }

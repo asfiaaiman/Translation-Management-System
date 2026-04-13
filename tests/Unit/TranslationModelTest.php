@@ -35,4 +35,20 @@ class TranslationModelTest extends TestCase
         $this->assertCount(1, $ids);
         $this->assertTrue($ids->contains($a->id));
     }
+
+    public function test_sync_tags_from_slugs_empty_clears_pivot(): void
+    {
+        $t = Translation::factory()->create();
+        $t->syncTagsFromSlugs(['mobile']);
+        $this->assertSame(1, $t->tags()->count());
+
+        $t->syncTagsFromSlugs([]);
+        $this->assertSame(0, $t->tags()->count());
+    }
+
+    public function test_scope_by_tag_slugs_with_empty_array_is_noop(): void
+    {
+        Translation::factory()->count(2)->create();
+        $this->assertSame(2, Translation::query()->byTagSlugs([])->count());
+    }
 }

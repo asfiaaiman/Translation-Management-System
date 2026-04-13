@@ -1,0 +1,29 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Deployment target (create matching GitHub Environment if you use protection rules)
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy placeholder
+        run: |
+          echo "Target: ${{ inputs.environment }}"
+          echo "Replace this step with your pipeline: Laravel Forge deploy URL, Vapor, SSH + git pull,"
+          echo "Docker build/push, Kubernetes rollout, or another host-specific command."

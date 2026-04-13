@@ -5,6 +5,7 @@ namespace Tests\Feature\V1;
 use App\Models\Translation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -15,7 +16,7 @@ class TranslationCrudTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
     }
 
     public function test_store_creates_translation_with_tags(): void
@@ -58,6 +59,14 @@ class TranslationCrudTest extends TestCase
             'locale' => 'en',
             'content' => 'x',
         ])->assertUnauthorized();
+    }
+
+    public function test_show_requires_authentication(): void
+    {
+        $t = Translation::factory()->create();
+
+        $this->getJson("/api/v1/translations/{$t->id}")
+            ->assertUnauthorized();
     }
 
     public function test_show_returns_translation(): void

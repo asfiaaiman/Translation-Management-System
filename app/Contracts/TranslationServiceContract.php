@@ -4,6 +4,7 @@ namespace App\Contracts;
 
 use App\Models\Translation;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 
 interface TranslationServiceContract
 {
@@ -16,7 +17,7 @@ interface TranslationServiceContract
     public function search(array $filters): LengthAwarePaginator;
 
     /**
-     * @return array{etag: string, last_modified: \Illuminate\Support\Carbon|null}
+     * @return array{etag: string, last_modified: Carbon|null}
      */
     public function exportFingerprint(): array;
 

@@ -24,8 +24,8 @@ class UpdateTranslationRequest extends FormRequest
     {
         return [
             'content' => 'required|string',
-            'tags'    => 'nullable|array',
-            'tags.*'  => 'string',
+            'tags' => 'nullable|array',
+            'tags.*' => 'string',
         ];
     }
 
@@ -33,8 +33,8 @@ class UpdateTranslationRequest extends FormRequest
     {
         return [
             'content.required' => 'The translation content is required.',
-            'tags.array'       => 'Tags must be provided as an array.',
-            'tags.*.string'    => 'Each tag must be a string.',
+            'tags.array' => 'Tags must be provided as an array.',
+            'tags.*.string' => 'Each tag must be a string.',
         ];
     }
 
@@ -42,16 +42,17 @@ class UpdateTranslationRequest extends FormRequest
     {
         return [
             'content' => 'translation content',
-            'tags'    => 'tags',
+            'tags' => 'tags',
         ];
     }
 
     protected function prepareForValidation(): void
     {
         // Ensure tags is always an array even if null or string
-        if ($this->has('tags') && !is_array($this->tags)) {
+        if ($this->has('tags') && ! is_array($this->input('tags'))) {
+            $raw = $this->input('tags');
             $this->merge([
-                'tags' => is_string($this->tags) ? explode(',', $this->tags) : [],
+                'tags' => is_string($raw) ? array_filter(explode(',', $raw)) : [],
             ]);
         }
     }

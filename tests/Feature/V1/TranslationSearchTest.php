@@ -5,6 +5,7 @@ namespace Tests\Feature\V1;
 use App\Models\Tag;
 use App\Models\Translation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Tests\TestCase;
 
 class TranslationSearchTest extends TestCase
@@ -14,7 +15,7 @@ class TranslationSearchTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
     }
 
     public function test_search_filters_by_key_content_locale_and_tags(): void

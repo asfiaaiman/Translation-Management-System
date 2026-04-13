@@ -25,36 +25,36 @@ class StoreTranslationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'key'     => 'required|string|max:255',
+            'key' => 'required|string|max:255',
             'locale' => ['required', 'string', Rule::in(Translation::supportedLocales())],
             'content' => 'required|string',
-            'tags'    => 'nullable|array',
-            'tags.*'  => 'string',
+            'tags' => 'nullable|array',
+            'tags.*' => 'string',
         ];
     }
 
     public function messages(): array
     {
         return [
-            'key.required'          => 'The translation key is required.',
-            'key.unique'            => 'A translation with this key already exists for the selected locale.',
-            'locale.required'       => 'The locale is required.',
-            'locale.in'             => 'The selected locale is not supported. Supported locales are: :values.',
-            'content.required'      => 'The translation content is required.',
-            'content.max'           => 'The content may not be longer than 65,535 characters.',
-            'tags.array'            => 'Tags must be provided as an array.',
-            'tags.*.string'         => 'Each tag must be a string.',
-            'tags.*.max'            => 'Each tag may not be longer than 50 characters.',
+            'key.required' => 'The translation key is required.',
+            'key.unique' => 'A translation with this key already exists for the selected locale.',
+            'locale.required' => 'The locale is required.',
+            'locale.in' => 'The selected locale is not supported. Supported locales are: :values.',
+            'content.required' => 'The translation content is required.',
+            'content.max' => 'The content may not be longer than 65,535 characters.',
+            'tags.array' => 'Tags must be provided as an array.',
+            'tags.*.string' => 'Each tag must be a string.',
+            'tags.*.max' => 'Each tag may not be longer than 50 characters.',
         ];
     }
 
     public function attributes(): array
     {
         return [
-            'key'     => 'translation key',
-            'locale'  => 'language locale',
+            'key' => 'translation key',
+            'locale' => 'language locale',
             'content' => 'translation content',
-            'tags'    => 'tags',
+            'tags' => 'tags',
         ];
     }
 
@@ -62,14 +62,14 @@ class StoreTranslationRequest extends FormRequest
     {
         // Trim key and locale for consistency
         $this->merge([
-            'key'    => trim($this->key ?? ''),
-            'locale' => strtolower(trim($this->locale ?? '')),
+            'key' => trim((string) $this->input('key', '')),
+            'locale' => strtolower(trim((string) $this->input('locale', ''))),
         ]);
 
-        // Ensure tags is always an array even if null or string
-        if ($this->has('tags') && !is_array($this->tags)) {
+        if ($this->has('tags') && ! is_array($this->input('tags'))) {
+            $raw = $this->input('tags');
             $this->merge([
-                'tags' => is_string($this->tags) ? explode(',', $this->tags) : [],
+                'tags' => is_string($raw) ? array_filter(explode(',', $raw)) : [],
             ]);
         }
     }

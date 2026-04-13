@@ -4,6 +4,7 @@ namespace Tests\Feature\V1;
 
 use App\Models\Translation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Tests\TestCase;
 
 class TranslationExportTest extends TestCase
@@ -13,7 +14,7 @@ class TranslationExportTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
     }
 
     public function test_export_returns_nested_json_by_locale(): void
@@ -49,6 +50,19 @@ class TranslationExportTest extends TestCase
             ->assertStatus(304);
     }
 
+    public function test_export_with_metadata_returns_not_modified_when_etag_matches(): void
+    {
+        Translation::factory()->create();
+
+        $first = $this->get('/api/v1/translations/export-with-metadata');
+        $etag = $first->headers->get('ETag');
+        $this->assertNotEmpty($etag);
+
+        $this->withHeaders(['If-None-Match' => $etag])
+            ->get('/api/v1/translations/export-with-metadata')
+            ->assertStatus(304);
+    }
+
     public function test_export_with_metadata_includes_tags(): void
     {
         $t = Translation::factory()->create([
@@ -70,9 +84,25 @@ class TranslationExportTest extends TestCase
 
     public function test_locales_endpoint_lists_configured_locales(): void
     {
-        $this->getJson('/api/v1/translations/locales')
-            ->assertOk()
+        $response = $this->getJson('/api/v1/translations/locales');
+        $response->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('default_locale', 'en');
+            ->assertJsonPath('default_locale', 'en')
+            ->assertHeader('ETag')
+            ->assertHeader('Cache-Control')
+            ->assertHeader('CDN-Cache-Control');
+
+        $this->assertStringContainsString('max-age=300', $response->headers->get('CDN-Cache-Control', ''));
+    }
+
+    public function test_locales_returns_not_modified_when_etag_matches(): void
+    {
+        $first = $this->getJson('/api/v1/translations/locales');
+        $etag = $first->headers->get('ETag');
+        $this->assertNotEmpty($etag);
+
+        $this->withHeaders(['If-None-Match' => $etag])
+            ->getJson('/api/v1/translations/locales')
+            ->assertStatus(304);
     }
 }

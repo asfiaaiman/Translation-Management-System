@@ -4,6 +4,7 @@ namespace Tests\Feature\V1;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -14,7 +15,17 @@ class AuthTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+    }
+
+    public function test_register_rejects_weak_password(): void
+    {
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Tester',
+            'email' => 'weak@example.com',
+            'password' => 'short',
+            'password_confirmation' => 'short',
+        ])->assertUnprocessable();
     }
 
     public function test_register_returns_token(): void
@@ -22,8 +33,8 @@ class AuthTest extends TestCase
         $response = $this->postJson('/api/v1/auth/register', [
             'name' => 'Tester',
             'email' => 't@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password1111',
+            'password_confirmation' => 'Password1111',
         ]);
 
         $response->assertCreated()
@@ -38,12 +49,12 @@ class AuthTest extends TestCase
     {
         $user = User::factory()->create([
             'email' => 'login@example.com',
-            'password' => 'secretpass',
+            'password' => 'Secretpass1',
         ]);
 
         $response = $this->postJson('/api/v1/auth/login', [
             'email' => 'login@example.com',
-            'password' => 'secretpass',
+            'password' => 'Secretpass1',
         ]);
 
         $response->assertOk()
@@ -55,7 +66,7 @@ class AuthTest extends TestCase
     {
         User::factory()->create([
             'email' => 'x@example.com',
-            'password' => 'right',
+            'password' => 'Rightpass1',
         ]);
 
         $response = $this->postJson('/api/v1/auth/login', [
@@ -64,6 +75,15 @@ class AuthTest extends TestCase
         ]);
 
         $response->assertUnauthorized()
+            ->assertJsonPath('success', false);
+    }
+
+    public function test_login_fails_for_unknown_email(): void
+    {
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'nobody@example.com',
+            'password' => 'any-password',
+        ])->assertUnauthorized()
             ->assertJsonPath('success', false);
     }
 

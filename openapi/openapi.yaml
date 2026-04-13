@@ -1,0 +1,333 @@
+openapi: 3.0.3
+info:
+  title: Translation Management API
+  description: |
+    Versioned JSON API for managing locale-specific translation strings with optional tags (e.g. mobile, web).
+    Mutating routes use Laravel Sanctum personal access tokens (`Authorization: Bearer {token}`).
+    Export and locales endpoints are public for frontend consumption. They emit `ETag`, `Cache-Control` (browser/proxy must revalidate),
+    and `CDN-Cache-Control` (separate edge TTL for Cloudflare, Fastly, and other providers that honor this header).
+  version: 1.0.0
+servers:
+  - url: http://localhost/api
+    description: Local (php artisan serve — API prefix `/api`)
+  - url: http://translation-management-system.test/api
+    description: Laravel Herd (folder name `.test`)
+
+tags:
+  - name: Auth
+  - name: Translations
+  - name: Export
+
+paths:
+  /v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register and receive API token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, password_confirmation]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+                password_confirmation: { type: string }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSuccess'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login and receive API token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSuccess'
+        '401':
+          description: Invalid credentials
+
+  /v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke current token
+      security:
+        - sanctum: []
+      responses:
+        '200':
+          description: Logged out
+
+  /v1/user:
+    get:
+      tags: [Auth]
+      summary: Current user profile
+      security:
+        - sanctum: []
+      responses:
+        '200':
+          description: OK
+
+  /v1/translations:
+    post:
+      tags: [Translations]
+      summary: Create or upsert translation (unique key + locale)
+      security:
+        - sanctum: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranslationWrite'
+      responses:
+        '201':
+          description: Created
+        '400':
+          description: Unsupported locale (service layer)
+        '401':
+          description: Unauthenticated
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /v1/translations/search:
+    get:
+      tags: [Translations]
+      summary: Search translations (paginated)
+      parameters:
+        - in: query
+          name: locale
+          schema: { type: string, example: en }
+        - in: query
+          name: key
+          schema: { type: string }
+        - in: query
+          name: content
+          schema: { type: string }
+        - in: query
+          name: tags[]
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { type: string }
+          description: Match all given tag slugs (AND)
+        - in: query
+          name: per_page
+          schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+
+  /v1/translations/export:
+    get:
+      tags: [Export]
+      summary: Stream nested JSON for Vue / i18n (locale → key → value)
+      description: |
+        Streams JSON to keep memory flat. Sends `ETag` from aggregate `MAX(updated_at)` + row count.
+        Respond with `If-None-Match` to receive `304` when unchanged (ideal with CDN).
+      parameters:
+        - in: header
+          name: If-None-Match
+          schema: { type: string }
+      responses:
+        '200':
+          description: JSON stream (`application/json`)
+          headers:
+            ETag:
+              schema: { type: string }
+            Cache-Control:
+              schema: { type: string }
+            CDN-Cache-Control:
+              schema: { type: string }
+        '304':
+          description: Not Modified
+
+  /v1/translations/export-with-metadata:
+    get:
+      tags: [Export]
+      summary: Stream export including tags and timestamps per row
+      parameters:
+        - in: header
+          name: If-None-Match
+          schema: { type: string }
+      responses:
+        '200':
+          description: JSON stream
+        '304':
+          description: Not Modified
+
+  /v1/translations/locales:
+    get:
+      tags: [Export]
+      summary: List configured supported locales
+      description: |
+        Cacheable at the CDN with `CDN-Cache-Control` (edge TTL 300s) while browsers revalidate via `Cache-Control: must-revalidate`.
+        Send `If-None-Match` with the returned `ETag` to obtain `304` when config is unchanged.
+      parameters:
+        - in: header
+          name: If-None-Match
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          headers:
+            ETag:
+              schema: { type: string }
+            Cache-Control:
+              schema: { type: string }
+            CDN-Cache-Control:
+              schema: { type: string }
+            Vary:
+              schema: { type: string }
+        '304':
+          description: Not Modified
+
+  /v1/translations/{translation}:
+    get:
+      tags: [Translations]
+      summary: Get one translation
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/TranslationId'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Unauthenticated
+        '404':
+          description: Not found
+    put:
+      tags: [Translations]
+      summary: Update translation content and tags
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/TranslationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string }
+                tags:
+                  type: array
+                  items: { type: string }
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Unauthenticated
+    delete:
+      tags: [Translations]
+      summary: Soft-delete translation
+      security:
+        - sanctum: []
+      parameters:
+        - $ref: '#/components/parameters/TranslationId'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Unauthenticated
+
+components:
+  securitySchemes:
+    sanctum:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum personal access token
+      description: Use token from login or register response.
+
+  parameters:
+    TranslationId:
+      name: translation
+      in: path
+      required: true
+      schema: { type: integer }
+
+  schemas:
+    AuthSuccess:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        data:
+          type: object
+          properties:
+            user:
+              type: object
+            token: { type: string }
+            token_type: { type: string, example: Bearer }
+
+    TranslationWrite:
+      type: object
+      required: [key, locale, content]
+      properties:
+        key: { type: string }
+        locale: { type: string, example: en }
+        content: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+
+    SearchResult:
+      type: object
+      properties:
+        success: { type: boolean }
+        data:
+          type: array
+          items:
+            type: object
+        pagination:
+          type: object
+          properties:
+            total: { type: integer }
+            per_page: { type: integer }
+            current_page: { type: integer }
+            last_page: { type: integer }
+
+    ValidationError:
+      type: object
+      properties:
+        message: { type: string }
+        errors: { type: object }
+
+  responses:
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'

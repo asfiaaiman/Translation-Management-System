@@ -12,13 +12,12 @@ use App\Models\Translation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TranslationController extends Controller
 {
-    public function __construct(private TranslationServiceContract $service)
-    {
-    }
+    public function __construct(private TranslationServiceContract $service) {}
 
     public function store(StoreTranslationRequest $request): JsonResponse
     {
@@ -88,21 +87,12 @@ class TranslationController extends Controller
         ]);
     }
 
-    public function export(Request $request): StreamedResponse|JsonResponse
+    public function export(Request $request): StreamedResponse|JsonResponse|Response
     {
         $fp = $this->service->exportFingerprint();
 
         if ($fp['etag'] === $request->headers->get('If-None-Match')) {
-            $notModified = response('', Response::HTTP_NOT_MODIFIED)
-                ->header('ETag', $fp['etag'])
-                ->header('Cache-Control', 'public, max-age=0, must-revalidate')
-                ->header('CDN-Cache-Control', 'public, max-age=60')
-                ->header('Vary', 'Accept-Encoding');
-            if ($fp['last_modified'] !== null) {
-                $notModified->setLastModified($fp['last_modified']);
-            }
-
-            return $notModified;
+            return $this->exportNotModifiedResponse($fp);
         }
 
         return response()->stream(function (): void {
@@ -112,21 +102,12 @@ class TranslationController extends Controller
         }, Response::HTTP_OK, $this->exportStreamHeaders($fp, 'application/json'));
     }
 
-    public function exportWithMetadata(Request $request): StreamedResponse|JsonResponse
+    public function exportWithMetadata(Request $request): StreamedResponse|JsonResponse|Response
     {
         $fp = $this->service->exportFingerprint();
 
         if ($fp['etag'] === $request->headers->get('If-None-Match')) {
-            $notModified = response('', Response::HTTP_NOT_MODIFIED)
-                ->header('ETag', $fp['etag'])
-                ->header('Cache-Control', 'public, max-age=0, must-revalidate')
-                ->header('CDN-Cache-Control', 'public, max-age=60')
-                ->header('Vary', 'Accept-Encoding');
-            if ($fp['last_modified'] !== null) {
-                $notModified->setLastModified($fp['last_modified']);
-            }
-
-            return $notModified;
+            return $this->exportNotModifiedResponse($fp);
         }
 
         return response()->stream(function (): void {
@@ -136,13 +117,48 @@ class TranslationController extends Controller
         }, Response::HTTP_OK, $this->exportStreamHeaders($fp, 'application/json'));
     }
 
-    public function locales(): JsonResponse
+    public function locales(Request $request): JsonResponse|Response
     {
-        return response()->json([
+        $locales = Translation::supportedLocales();
+        $default = config('supported_locales.default_locale', 'en');
+        $etag = 'W/"'.hash('sha256', implode('|', $locales).'|'.$default).'"';
+
+        if ($etag === $request->headers->get('If-None-Match')) {
+            $response = response('', Response::HTTP_NOT_MODIFIED);
+
+            return $this->applyCdnCacheHeaders($response, $etag, 300);
+        }
+
+        $response = response()->json([
             'success' => true,
-            'supported_locales' => Translation::supportedLocales(),
-            'default_locale' => config('supported_locales.default_locale', 'en'),
+            'supported_locales' => $locales,
+            'default_locale' => $default,
         ]);
+
+        return $this->applyCdnCacheHeaders($response, $etag, 300);
+    }
+
+    private function exportNotModifiedResponse(array $fp): Response
+    {
+        $response = response('', Response::HTTP_NOT_MODIFIED);
+
+        $this->applyCdnCacheHeaders($response, $fp['etag'], 60);
+
+        if ($fp['last_modified'] !== null) {
+            $response->setLastModified($fp['last_modified']);
+        }
+
+        return $response;
+    }
+
+    private function applyCdnCacheHeaders(SymfonyResponse $response, string $etag, int $cdnMaxAgeSeconds): SymfonyResponse
+    {
+        $response->headers->set('ETag', $etag);
+        $response->headers->set('Cache-Control', 'public, max-age=0, must-revalidate');
+        $response->headers->set('CDN-Cache-Control', 'public, max-age='.$cdnMaxAgeSeconds);
+        $response->headers->set('Vary', 'Accept-Encoding');
+
+        return $response;
     }
 
     /**
@@ -153,11 +169,8 @@ class TranslationController extends Controller
         $headers = [
             'Content-Type' => $contentType,
             'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'public, max-age=0, must-revalidate',
-            'CDN-Cache-Control' => 'public, max-age=60',
             'Pragma' => 'no-cache',
-            'Vary' => 'Accept-Encoding',
-            'ETag' => $fp['etag'],
+            ...$this->cdnCacheHeaderLines($fp['etag'], 60),
         ];
 
         if ($fp['last_modified'] !== null) {
@@ -165,5 +178,18 @@ class TranslationController extends Controller
         }
 
         return $headers;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function cdnCacheHeaderLines(string $etag, int $cdnMaxAgeSeconds): array
+    {
+        return [
+            'ETag' => $etag,
+            'Cache-Control' => 'public, max-age=0, must-revalidate',
+            'CDN-Cache-Control' => 'public, max-age='.$cdnMaxAgeSeconds,
+            'Vary' => 'Accept-Encoding',
+        ];
     }
 }

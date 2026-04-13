@@ -25,7 +25,9 @@ class Translation extends Model
 
     public function scopeForLocale($query, string $locale)
     {
-        return $query->where('locale', $locale);
+        $table = $query->getModel()->getTable();
+
+        return $query->where("{$table}.locale", $locale);
     }
 
     public function scopeWithLocales($query, array $locales)
@@ -35,16 +37,33 @@ class Translation extends Model
 
     public function scopeByTagSlugs($query, array $slugs)
     {
-        foreach ($slugs as $slug) {
-            $query->whereHas('tags', fn ($q) => $q->where('slug', $slug));
+        $normalized = array_values(array_unique(array_filter(array_map(
+            static fn ($s) => strtolower(trim((string) $s)),
+            $slugs
+        ))));
+
+        if ($normalized === []) {
+            return $query;
         }
 
-        return $query;
+        $expected = count($normalized);
+        $table = $query->getModel()->getTable();
+
+        return $query->whereIn("{$table}.id", function ($sub) use ($normalized, $expected) {
+            $sub->select('tag_translation.translation_id')
+                ->from('tag_translation')
+                ->join('tags', 'tags.id', '=', 'tag_translation.tag_id')
+                ->whereIn('tags.slug', $normalized)
+                ->groupBy('tag_translation.translation_id')
+                ->havingRaw('COUNT(DISTINCT tags.slug) = ?', [$expected]);
+        });
     }
 
     public static function supportedLocales(): array
     {
-        return config('supported_locales.locales', ['en']);
+        $locales = config('supported_locales.locales', ['en']);
+
+        return is_array($locales) ? $locales : ['en'];
     }
 
     public static function isValidLocale(string $locale): bool

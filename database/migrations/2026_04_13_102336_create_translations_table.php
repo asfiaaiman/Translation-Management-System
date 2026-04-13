@@ -21,9 +21,8 @@ return new class extends Migration
             $table->timestamps();
             $table->softDeletes();
 
-            $table->unique(['key', 'locale']);                      // Prevent duplicates
-            $table->index(['locale', 'key']);                       // Fast locale + key lookups
-            $table->index('locale');                                // Quick filtering by language
+            $table->unique(['key', 'locale']);
+            $table->index(['locale', 'key']);
         });
     }
 

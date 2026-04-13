@@ -6,6 +6,7 @@ use App\Contracts\TranslationServiceContract;
 use App\Models\Translation;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
+
 class TranslationService implements TranslationServiceContract
 {
     public function storeOrUpdate(array $data): Translation
@@ -46,7 +47,17 @@ class TranslationService implements TranslationServiceContract
 
     public function search(array $filters): LengthAwarePaginator
     {
-        $query = Translation::query()->with(['tags:id,slug']);
+        $table = (new Translation)->getTable();
+        $query = Translation::query()
+            ->select([
+                "{$table}.id",
+                "{$table}.key",
+                "{$table}.locale",
+                "{$table}.content",
+                "{$table}.created_at",
+                "{$table}.updated_at",
+            ])
+            ->with(['tags:id,slug']);
 
         if (! empty($filters['locale'])) {
             $query->forLocale($filters['locale']);
@@ -161,8 +172,7 @@ class TranslationService implements TranslationServiceContract
                     ->forLocale($locale)
                     ->with(['tags:id,slug'])
                     ->orderBy('key')
-                    ->lazy()
-                as $translation
+                    ->lazy() as $translation
             ) {
                 if (! $firstItem) {
                     $write(',');
